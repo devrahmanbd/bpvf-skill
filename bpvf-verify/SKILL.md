@@ -1,49 +1,45 @@
 ---
 name: bpvf-verify
-description: Use after implementing a BPVF-tracked change to run relevant checks, map evidence to the exact candidate, and report honest PASS/FAIL/BLOCKED/NOT-RUN results.
+description: Use after implementing a BPVF-tracked change to map checks to claims, run real-surface verification, and report evidence tied to the exact candidate fingerprint.
 ---
 
 # BPVF Verify
 
-Verify the real claim against the real candidate. Do not report green by implication.
+Verify the real claim against the real candidate. No proxy passes.
 
-## 1. Lock candidate identity
+## 1. Lock candidate
 
-- Re-run `bpvf/scripts/bpvf-candidate.sh` (or git rev-parse/status). 
-- If code changed after a check ran, that check is stale for the new candidate.
-- Record: commit/tree/dirty working tree + changed files.
+- Run `bash <bpvf-skill-dir>/scripts/bpvf-candidate.sh` before and after verification.
+- A check is valid only for the candidate fingerprint it was run against. If any file changes, rerun affected checks.
 
-## 2. Map checks to claims
+## 2. Map claims to checks
 
-For each acceptance criterion and protected behaviour, pick an existing mechanism:
+| Claim / protected behaviour | Mechanism | Exact command / CI job | Candidate fingerprint | Evidence |
+|---|---|---|---|---|
+| <claim> | unit/contract/API/UI/e2e/formal/manual | <command> | <fingerprint> | <log/artifact> |
 
-| Claim | Mechanism | Command / CI job | Evidence |
-|---|---|---|---|
-| <claim> | unit/contract/e2e/manual/CI/formal | <exact command> | <log/artifact> |
+Pick smallest sufficient set by risk:
+- L1: relevant focused check.
+- L2: acceptance + regression + meaningful negative case.
+- L3: L2 + negative/failure/replay/idempotency/concurrency as relevant + independent oracle/review + recovery evidence for migrations/destructive ops.
 
-Use the smallest sufficient set by risk level.
+## 3. Run real-surface checks
 
-## 3. Run and record
+- UI claim -> browser/E2E/actual UI path.
+- API claim -> API/integration test.
+- DB claim -> isolated DB-safe execution, not SQL-looking-right.
+- Migration claim -> ordering/existing data/rollback-forward-fix evidence; never production/shared DB.
 
-- Run new-behaviour checks first, then relevant regressions.
-- Verify the actual surface: UI behaviour -> browser/E2E; API -> API/integration; DB/migration -> isolated DB-safe check (not SQL inspection alone).
-- For L2/L3 add negative/failure cases. For L3 add adversarial/replay/idempotency/concurrency/recovery checks as relevant.
+Outcomes (exact):
+`PASS | FAIL | BLOCKED | NOT-RUN | BASELINE-FAIL | WAIVED`
 
-Outcomes (use exactly):
-- `PASS` ran and passed
-- `FAIL` ran and failed
-- `BLOCKED` could not run (missing env/oracle/tool/access)
-- `NOT-RUN` not attempted
-- `BASELINE-FAIL` failed before change, evidenced and irrelevant
-- `WAIVED` explicitly authorized
+`BLOCKED/NOT-RUN/WAIVED/BASELINE-FAIL` are not PASS.
 
-Never convert BLOCKED/NOT-RUN/WAIVED/BASELINE-FAIL to PASS.
-
-## 4. Frame30 commands (pick relevant)
+## 4. Frame30 commands (choose relevant)
 
 ```bash
 # identity/scope
-git rev-parse HEAD && git rev-parse HEAD^{tree}
+bash <bpvf-skill-dir>/scripts/bpvf-candidate.sh
 bun run gate:scope
 bun run gate:drift
 
@@ -67,9 +63,13 @@ bun run e2e:critical
 bun run e2e:security
 bun run e2e
 
-# evidence
+# evidence / release gates
 bun run sdlc:evidence
+bun run gates
+bun run gates:release
 ```
+
+CircleCI is CI authority. Do not claim a pass for a different candidate.
 
 ## 5. Report
 
@@ -77,14 +77,12 @@ bun run sdlc:evidence
 BPVF Evidence
 - Level: L1|L2|L3
 - Reference/baseline: <id/status/unknown>
-- Candidate: <commit> <tree> <clean|dirty>
+- Candidate: <commit> <tree> <fingerprint> <clean|dirty>
 - Claim: <outcome>
 - Checks:
-  - <command/job> -> PASS|FAIL|BLOCKED|NOT-RUN|BASELINE-FAIL|WAIVED | <evidence>
+  - <command/job> @ <fingerprint> -> PASS|FAIL|BLOCKED|NOT-RUN|BASELINE-FAIL|WAIVED | <evidence>
 - Protected behaviour: <checked>
 - Not run/blocked: <what + why>
 - Risks/unknowns: <remaining>
-- Decision: qualified for scope | needs review | release-blocked
+- Decision: qualified for scope | needs independent review | release-blocked
 ```
-
-If any mandatory check is FAIL/BLOCKED for an L3 invariant, decision is release-blocked.

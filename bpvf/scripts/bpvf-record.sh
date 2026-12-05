@@ -7,10 +7,14 @@ if [[ -e "$out" ]]; then
   exit 2
 fi
 
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+cd "$repo_root"
 candidate_head=$(git rev-parse HEAD 2>/dev/null || echo "UNKNOWN")
 candidate_tree=$(git rev-parse HEAD^{tree} 2>/dev/null || echo "UNKNOWN")
 branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "UNKNOWN")
 ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+fingerprint=$(bash "$(dirname "$0")/bpvf-candidate.sh" 2>/dev/null | awk -F': ' '/candidate_fingerprint/{print $2}' || echo "UNKNOWN")
+status=$(git status --porcelain=v1 --untracked-files=all || true)
 
 cat > "$out" <<EOF
 # BPVF Evidence Record
@@ -21,8 +25,8 @@ cat > "$out" <<EOF
 - Candidate branch: $branch
 - Candidate commit: $candidate_head
 - Candidate tree: $candidate_tree
-- Working tree: <clean | dirty; list changed files>
-- Scope: <files/areas changed>
+- Candidate fingerprint: $fingerprint
+- Working tree: $( [[ -z "$status" ]] && echo "clean" || echo "dirty" )
 
 ## Claim
 
@@ -34,9 +38,9 @@ cat > "$out" <<EOF
 
 ## Verification
 
-| Check / command | Result (PASS/FAIL/BLOCKED/NOT-RUN/BASELINE-FAIL/WAIVED) | Evidence |
-|---|---|---|
-| <command or CI job> | <result> | <log/artifact/link/notes> |
+| Check / command | Candidate fingerprint | Result (PASS/FAIL/BLOCKED/NOT-RUN/BASELINE-FAIL/WAIVED) | Evidence |
+|---|---|---|---|
+| <command or CI job> | $fingerprint | <result> | <log/artifact/link/notes> |
 
 ## Baseline failures / exclusions
 
@@ -53,6 +57,12 @@ cat > "$out" <<EOF
 ## Decision
 
 - <qualified for scope | needs independent review | release-blocked>
+
+## Working tree status at record creation
+
+\`\`\`text
+${status:-clean}
+\`\`\`
 EOF
 
 echo "Wrote $out"

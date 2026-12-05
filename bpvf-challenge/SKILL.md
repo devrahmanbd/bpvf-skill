@@ -1,57 +1,46 @@
 ---
 name: bpvf-challenge
-description: Use for L2/L3 BPVF changes, or when verification looks too easy, to challenge claims with negative/adversarial cases, independent oracles, and risk-appropriate formal/property/mutation checks.
+description: Use for L2/L3 BPVF changes or shaky claims to adversarially test the implementation and its oracles. A finding counts only when a run proves it.
 ---
 
 # BPVF Challenge
 
-Assume the change is wrong until the real artifact proves otherwise. "It passes" is not enough.
+Assume the change is wrong until the real candidate proves it. Challenge the claim, not just the code.
 
-## Challenge the claim
+## 1. Challenge the oracle
 
-- **Oracle:** does the test/check actually prove the claim, or just the implementation shape? A test you wrote may be tautological.
-- **Surface:** was the real surface exercised (UI/API/DB/runtime), not a mock/proxy?
-- **Candidate:** does evidence belong to this exact commit/tree/working tree?
-- **Scope:** did unrelated files/behaviour change? (`git diff --stat`, scope guard).
+- Does the check prove the user-visible/system claim, or only an implementation detail?
+- Would it fail for the bug this change is meant to prevent? If not, strengthen the oracle.
+- Is evidence tied to the current candidate fingerprint? If files changed, rerun.
+- For L2/L3, use an independent oracle where practical (different test angle, real runtime path, property, manual repro, review).
 
-## L2/L3 attacks (pick relevant)
+## 2. Attack the change (pick by risk)
 
 - Negative/invalid/missing/stale/forged input
 - Unauthorized/cross-tenant access
 - Duplicate/retry/replay/idempotency
-- Concurrency/state transitions
-- Boundary and failure paths
-- Regression on protected behaviour
+- Concurrency/race/state transition
+- Migration/rollback/partial failure
+- Blast radius: what else depends on this assumption? prove by running code
 
-## Stronger verification when warranted
+## 3. Stronger checks (use existing tools)
 
-Use existing project tools, not new platforms:
+- Property tests (`test:properties` / fast-check) for invariants.
+- Mutation (`test:mutation`) for oracle strength.
+- Formal/model checks (`test:bend`, `test:lean`, `test:tla`) for state/money/auth/concurrency/parsers.
+- Browser/API/security exploration (`e2e:*`, Bombadil/security suites) for real workflows.
 
-- **Property tests** (`test:properties` / fast-check) for invariants over many inputs.
-- **Mutation** (`test:mutation`) when oracle strength matters.
-- **Formal/model checks** (`test:bend`, `test:lean`, `test:tla`) for state machines, money/inventory/auth invariants, concurrency, parsers/unsafe logic.
-- **Adversarial browser/API exploration** (Playwright/Bombadil/security suites) for real workflows.
-
-A finding counts when a run shows it. A fix claim counts when a rerun shows the failure is gone and protected behaviour still holds.
-
-## Stop/block conditions
-
-Report `BLOCKED` / release-blocked (do not "work around") when:
-- required oracle/environment unavailable
-- only way to pass is weakening requirement/test/policy
-- critical baseline failure exists (security/auth/tenant/money/data integrity/destructive ops)
-- migration/destructive/prod action lacks authorization
-- risk of unrelated tenant/user/production impact
-
-## Output
-
-Add to evidence:
+## 4. Report findings
 
 ```text
 Challenge
-- Oracle checked: <independent?>
-- Attacks run: <cases>
-- Findings: <none | finding + command/output>
-- Stronger checks: <property/mutation/formal/e2e> -> <result>
-- Verdict: confidence high|medium|low + reason
+- Candidate: <fingerprint>
+- Oracle check: <what proves the claim / weakness>
+- Attacks run:
+  - <attack> -> <command> -> <result/evidence>
+- Findings: <none | finding + repro/output>
+- Verdict: high|medium|low confidence
+- Decision: qualified for scope | needs review | release-blocked
 ```
+
+A "finding" needs a run/output. A "fixed" claim needs a rerun on the current candidate.
